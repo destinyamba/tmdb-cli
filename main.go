@@ -39,7 +39,7 @@ func main() {
 	case "popular":
 		path = "popular"
 	case "top":
-		path = "top"
+		path = "top_rated"
 	case "upcoming":
 		path = "upcoming"
 	default:
