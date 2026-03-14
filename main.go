@@ -1,21 +1,91 @@
 package main
 
 import (
-  "fmt"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/joho/godotenv"
 )
 
-//TIP <p>To run your code, right-click the code and select <b>Run</b>.</p> <p>Alternatively, click
-// the <icon src="AllIcons.Actions.Execute"/> icon in the gutter and select the <b>Run</b> menu item from here.</p>
+const baseUrl = `https://api.themoviedb.org/3/movie/`
+
+type Movie struct {
+	ID          int     `json:"id"`
+	Title       string  `json:"original_title"`
+	Popularity  float64 `json:"popularity"`
+	ReleaseDate string  `json:"release_date"`
+}
+
+type TMDBResponse struct {
+	Page         int     `json:"page"`
+	Results      []Movie `json:"results"`
+	TotalPages   int     `json:"total_pages"`
+	TotalResults int     `json:"total_results"`
+}
 
 func main() {
-  //TIP <p>Press <shortcut actionId="ShowIntentionActions"/> when your caret is at the underlined text
-  // to see how GoLand suggests fixing the warning.</p><p>Alternatively, if available, click the lightbulb to view possible fixes.</p>
-  s := "gopher"
-  fmt.Printf("Hello and welcome, %s!\n", s)
+	_ = godotenv.Load(".env")
+	typePtr := flag.String("type", "playing", "Get a list of movies that are currently in theatres.")
+	flag.Parse()
+	var path string
+	switch *typePtr {
+	case "playing":
+		path = "now_playing"
+	case "popular":
+		path = "popular"
+	case "top":
+		path = "top"
+	case "upcoming":
+		path = "upcoming"
+	default:
+		os.Exit(1)
+	}
 
-  for i := 1; i <= 5; i++ {
-	//TIP <p>To start your debugging session, right-click your code in the editor and select the Debug option.</p> <p>We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
-	// for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.</p>
-	fmt.Println("i =", 100/i)
-  }
+	fmt.Println(strings.Repeat("*", 35))
+	fmt.Printf("\tGetting %v movies\n", path)
+	fmt.Println(strings.Repeat("*", 35))
+	movies, err := fetch(path)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, m := range movies {
+		fmt.Printf("ID: %v\nTitle: %s\nPopularity: %.2f\nRelease Date: %s\n\n",
+			m.ID, m.Title, m.Popularity, m.ReleaseDate)
+	}
+
+}
+
+func fetch(path string) ([]Movie, error) {
+	var tr TMDBResponse
+	accessToken := os.Getenv("ACCESS_TOKEN")
+	url := baseUrl + path
+
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	req.Header.Add("accept", "application/json")
+
+	req.Header.Add("Authorization", "Bearer "+accessToken)
+
+	res, err := http.DefaultClient.Do(req)
+
+	defer res.Body.Close()
+
+	if res.StatusCode != 200 {
+		log.Fatal(err)
+	}
+
+	if err := json.NewDecoder(res.Body).Decode(&tr); err != nil {
+		return nil, err
+	}
+
+	return tr.Results, nil
 }
